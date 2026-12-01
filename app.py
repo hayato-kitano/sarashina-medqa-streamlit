@@ -30,7 +30,9 @@ GUARD = [re.compile(p) for p in [
 ]]
 
 st.set_page_config(page_title="Sarashina 医療QA", page_icon="🩺", layout="centered")
-torch.set_num_threads(max(1, os.cpu_count() or 1))
+# Streamlit Community Cloud はCPU 2コアまで。os.cpu_count() はホスト全体のコア数を返すことがあり、
+# スレッドを作りすぎると逆に遅くなるため上限を設ける（環境変数 NUM_THREADS で変更可）。
+torch.set_num_threads(int(os.environ.get("NUM_THREADS", min(2, os.cpu_count() or 1))))
 
 
 @st.cache_resource(show_spinner="モデルを読み込んでいます（初回のみ1分ほどかかります）…")
