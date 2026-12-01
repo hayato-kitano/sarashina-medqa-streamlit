@@ -1,10 +1,6 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch
 transformers>=4.56
-sentence-transformers>=3
 sentencepiece
 protobuf
-scikit-learn
-scipy
-numpy
 streamlit
