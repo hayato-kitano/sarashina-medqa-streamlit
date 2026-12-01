@@ -1,14 +1,12 @@
-# Sarashina 医療QA デモ（LoRA＋RAG・Streamlit）
+# Sarashina 医療QA チャット（Streamlit）
 
-[sarashina2.2-0.5b-medqa-ja](https://huggingface.co/hayato-kitano/sarashina2.2-0.5b-medqa-ja) を使ったシンプルなデモです。質問を入力すると、知識ベースから参考文書を検索し、その内容だけを根拠に `[1]` のような出典番号つきで回答します。回答の下に、参照した文書（本文、出典、検索スコア）を表示します。
+医学の質問を入力すると、[sarashina2.2-0.5b-medqa-ja](https://huggingface.co/hayato-kitano/sarashina2.2-0.5b-medqa-ja)（Sarashina2.2-0.5B-Instruct を ApolloCorpus-ja で LoRA 学習したモデル）が、そのまま自然な文章で答えるシンプルなチャットアプリです。直前の2往復までを文脈として使うので、続けて質問することもできます。
 
 > [!WARNING]
 > 研究・検証用のデモです。**診断・処方・個別の治療判断には使用できません。** 回答は誤っていることがあります。症状や薬の相談は医療機関にご相談ください。
 
-- 知識ベース：[sarashina2.2-0.5b-medqa-ja-kb](https://huggingface.co/datasets/hayato-kitano/sarashina2.2-0.5b-medqa-ja-kb)（ApolloCorpus-ja 由来、約42,700チャンク）
-- 検索：キーワード検索（文字bigram BM25）＋リランカー（japanese-reranker-cross-encoder-small-v1）
-  - Streamlit Community Cloud の無料枠（メモリ約2.7GB）に収めるため、既定ではベクトル検索（ruri-v3-310m）を省いています。メモリに余裕がある環境では環境変数 `USE_DENSE=1` で併用できます。
-- 無料CPUで動作しているため、回答まで数十秒〜1分ほどかかります。初回起動時はモデルのダウンロードで数分かかります。
+- 無料CPUで動作しているため、回答まで数十秒かかることがあります。初回起動時はモデルのダウンロードで1分ほどかかります。
+- 個人の症状や薬の飲み方など、診断・処方にあたる質問にはお答えしません。
 
 ## ローカルで動かす
 
