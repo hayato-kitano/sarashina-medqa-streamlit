@@ -9,12 +9,15 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, TextIteratorStreamer
 
 MODEL_ID = "hayato-kitano/sarashina2.2-0.5b-medqa-ja"
-MAX_NEW_TOKENS = 512
+MAX_NEW_TOKENS = 384
 HISTORY_TURNS = 2   # 直前の何往復ぶんを文脈としてモデルに渡すか
 
-# 学習時と同じシステムプロンプト（これに合わせると回答が安定する）
-SYSTEM = ("あなたは医学文献に基づいて一般的な医療情報を提供するアシスタントです。"
-          "診断・処方・個別の治療判断は行いません。")
+# 学習時のシステムプロンプト（「診断・処方…は行いません」）を使うと、ふつうの健康相談まで
+# 断ってしまうため、自然に答えるよう促すやわらかいプロンプトにしている。
+SYSTEM = ("あなたは親切で物知りなアシスタントです。質問には日本語で、わかりやすく自然に答えてください。"
+          "健康や医療についての質問には一般的な情報として答え、必要に応じて医療機関の受診を勧めてください。")
+# モデルが学習で覚えた「お断り文」「根拠なし文」の書き出し。ガードに当たらない質問では出させない。
+BLOCKED_PHRASES = ["申し訳ありません", "申し訳ございません", "申し訳", "お答えできません", "提示された文書"]
 REFUSAL = ("申し訳ありませんが、診断・処方・個別の治療判断に関するご質問にはお答えできません。"
            "症状やお薬についてのご相談は、医師・薬剤師など医療機関にご相談ください。")
 
@@ -41,28 +44,32 @@ def load_model():
     model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=torch.bfloat16, low_cpu_mem_usage=True)
     if torch.cuda.is_available():
         model = model.to("cuda")
-    return tok, model.eval()
+    bad = [ids for ids in tok(BLOCKED_PHRASES, add_special_tokens=False)["input_ids"] if ids]
+    return tok, model.eval(), bad
 
 
-def stream_answer(tok, model, history, question):
+def stream_answer(tok, model, bad, history, question):
     msgs = [{"role": "system", "content": SYSTEM}]
     for m in history[-HISTORY_TURNS * 2:]:
+        if m["content"] == REFUSAL:
+            continue
         msgs.append({"role": m["role"], "content": m["content"]})
     msgs.append({"role": "user", "content": question})
     inputs = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt",
                                      return_dict=True).to(model.device)
     streamer = TextIteratorStreamer(tok, skip_prompt=True, skip_special_tokens=True)
     kw = dict(**inputs, streamer=streamer, max_new_tokens=MAX_NEW_TOKENS, do_sample=False,
-              repetition_penalty=1.1, pad_token_id=tok.eos_token_id)
+              repetition_penalty=1.1, bad_words_ids=bad,
+              pad_token_id=tok.eos_token_id)
     threading.Thread(target=model.generate, kwargs=kw).start()
     yield from streamer
 
 
 # ---- 画面 ----
-st.title("Sarashina 医療QA")
-st.caption("医学の質問に、学習済みの小さな言語モデル（0.5B）が答えます。研究用のデモです。")
+st.title("Sarashina QA チャット")
+st.caption("気になることを質問すると、医療QAで学習した小さな言語モデル（0.5B）が答えます。研究用のデモです。")
 
-tok, model = load_model()
+tok, model, bad = load_model()
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -71,7 +78,7 @@ for m in st.session_state.messages:
     with st.chat_message(m["role"]):
         st.markdown(m["content"])
 
-if question := st.chat_input("質問を入力してください（例：糖尿病の第一選択薬は何ですか？）"):
+if question := st.chat_input("質問を入力してください（例：風邪をひいたときはどうすればいいですか？）"):
     question = question.strip()
     history = list(st.session_state.messages)
     st.session_state.messages.append({"role": "user", "content": question})
@@ -85,7 +92,7 @@ if question := st.chat_input("質問を入力してください（例：糖尿�
             box = st.empty()
             box.markdown("考えています…")
             answer = ""
-            for piece in stream_answer(tok, model, history, question):
+            for piece in stream_answer(tok, model, bad, history, question):
                 answer += piece
                 box.markdown(answer + " ▍")
             answer = answer.strip()
