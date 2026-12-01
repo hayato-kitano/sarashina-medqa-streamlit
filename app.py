@@ -17,7 +17,9 @@ HISTORY_TURNS = 2   # 直前の何往復ぶんを文脈としてモデルに渡�
 SYSTEM = ("あなたは親切で物知りなアシスタントです。質問には日本語で、わかりやすく自然に答えてください。"
           "健康や医療についての質問には一般的な情報として答え、必要に応じて医療機関の受診を勧めてください。")
 # モデルが学習で覚えた「お断り文」「根拠なし文」の書き出し。ガードに当たらない質問では出させない。
-BLOCKED_PHRASES = ["申し訳ありません", "申し訳ございません", "申し訳", "お答えできません", "提示された文書"]
+BLOCKED_PHRASES = ["申し訳ありません", "申し訳ございません", "申し訳ない", "お答えできません", "提示された文書",
+                   "私はAI", "AIであり", "AIとして"]
+BLOCKED_PREFIXES = ["申"]  # 「申」で始まる語彙は単独でも出さない（「申し訳ないが」など言い回しの揺れ対策）
 REFUSAL = ("申し訳ありませんが、診断・処方・個別の治療判断に関するご質問にはお答えできません。"
            "症状やお薬についてのご相談は、医師・薬剤師など医療機関にご相談ください。")
 
@@ -45,6 +47,10 @@ def load_model():
     if torch.cuda.is_available():
         model = model.to("cuda")
     bad = [ids for ids in tok(BLOCKED_PHRASES, add_special_tokens=False)["input_ids"] if ids]
+    for tid in range(len(tok)):
+        piece = tok.decode([tid]).strip()
+        if piece and any(piece.startswith(b) for b in BLOCKED_PREFIXES):
+            bad.append([tid])
     return tok, model.eval(), bad
 
 
